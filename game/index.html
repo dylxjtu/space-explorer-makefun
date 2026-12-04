@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Starfall Surveyor — a space exploration game</title>
+<meta name="description" content="Pilot the SSV Starfall Surveyor: warp the star lanes, scan strange worlds, land your rover, and recover the lost Ark beacons.">
+<style>
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: radial-gradient(1200px 700px at 50% 30%, #101a36 0%, #05070f 70%);
+    font-family: "Segoe UI", system-ui, sans-serif;
+  }
+  #frame {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+  }
+  #game {
+    width: min(100vw, 177.78vh); height: min(56.25vw, 100vh);
+    display: block; touch-action: none; cursor: crosshair;
+    box-shadow: 0 0 0 1px #22365c, 0 24px 80px rgba(0,0,0,0.6);
+    border-radius: 6px;
+  }
+  #status {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+<div id="frame">
+  <canvas id="game" width="1280" height="720" aria-label="Starfall Surveyor: warp between star systems, scan planets, land a rover, and recover the Ark beacons"></canvas>
+</div>
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
