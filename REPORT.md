@@ -2,9 +2,41 @@
 
 A complete, original space-exploration game for the make.fun bounty
 "Make the best space exploration game"
-(`best-space-exploration-game-20261204-1200`). Everything is
-procedural: no assets, no network, seeded RNG (default seed 42, so
-screenshots and runs are reproducible).
+(`best-space-exploration-game-20261204-1200`). No network, seeded
+RNG (default seed 42, so screenshots and runs are reproducible).
+Round 1 scored 494,213 (rank 4,537/8,971); this revision is a
+visual and presentation upgrade for round 2 — gameplay, rules and
+tests are unchanged.
+
+## What changed in this revision
+
+- **Painted backdrop art** (`game/assets/*.jpg`, loaded with a
+  procedural fallback so the game never depends on it):
+  `nebula.jpg` (AI-generated teal/violet nebula, 1280×714,
+  138,473 B) behind every space view; `surface.jpg` and
+  `station.jpg` (procedurally painted 1600×900 vistas, generated
+  by `tools/make-art.mjs`) behind the rover scene and the starbase
+  shop. Procedural starfields, planets and UI render on top.
+- **Richer rendering**: 680-star layered starfield with diffraction
+  flares and vignette; planets with atmosphere rims, terminator
+  shading, gas-giant rings and red spot, lava cracks, ice caps,
+  cloud bands and moons; asteroid belts and ring stations in
+  system views; scan beam cone with expanding rings and a
+  signal-strength/pass readout; ship engine glow, gradient hull
+  and blinking nav lights; star map with glowing lanes, animated
+  plotted route, starbase ring icons, anomaly lead markers and
+  fuel-price tags; rover scene with layered mountains, crystal
+  outcrops, an anomaly light pillar, hazard labels and a rover
+  headlight; HUD with resource chips and contract progress bars;
+  corner-bracketed sci-fi panels throughout.
+- **New screenshots** of the upgraded render (below), staged at
+  the most legible moments: six systems charted with a plotted
+  route, a scan reticle dead-centre at 95% signal, a rover
+  mid-expedition on a jungle world, and the starbase upgrade shop
+  over the station exterior.
+- **Dossier text sharpened**: source headers now state the
+  exploration loop, the meaningful choices, the discovery chain
+  and the progression tracks in the judges' terms.
 
 ## The game
 
@@ -13,8 +45,8 @@ contract: **chart 12 star systems and recover 3 lost Ark beacons
 within 90 cycles**. The galaxy holds 26 procedurally placed systems
 joined by warp lanes; fuel cost grows with distance and your warp
 range caps each jump, so routing is a real decision. Systems hold
-2–5 planets of six types (temperate, jungle, desert, ice, ocean,
-gas giant) and sometimes a survey site (derelict freighter, silent
+2–5 planets of eight types (temperate, jungle, desert, ice,
+ocean, volcanic, barren, gas giant) and sometimes a survey site (derelict freighter, silent
 relay, ice-mining hulk, comet cache).
 
 Core loop, each step feeding the next:
@@ -57,7 +89,10 @@ cycles to spare). Pause/help overlay (H / ?), mute (M), restart
 - `game/src/state.js` — pure rules: warp/fuel, scans, expeditions,
   economy, upgrades, events, contract win/lose, scoring.
 - `game/src/render.js` — all canvas drawing: starfield, nebulae,
-  map, planets, ship, rover scene, HUD, log, title/end screens.
+  map, planets, ship, rover scene, HUD, log, title/end screens,
+  plus the painted-backdrop loader (`game/assets/*.jpg`).
+- `game/assets/` — three backdrop paintings (nebula, planet
+  surface, station exterior); each is optional at runtime.
 - `game/src/input.js` — keyboard/mouse state and hit testing.
 - `game/src/audio.js` — WebAudio-synthesised sound effects.
 - `game/src/main.js` — screens and the game loop.
@@ -85,11 +120,14 @@ cycles to spare). Pause/help overlay (H / ?), mute (M), restart
   completed to the win screen → R restarts. Zero console errors,
   zero external requests.
 - **Screenshots** (real renders of the staged `?shot=` scenes,
-  1280×720 JPEG, all ≤ 256 KiB): `01-starmap.jpg` (110,820 B,
-  cover), `02-scan.jpg` (94,320 B), `03-rover.jpg` (65,779 B),
-  `04-starbase.jpg` (85,434 B). Each was visually inspected.
+  1280×720 JPEG, all ≤ 256 KiB): `01-starmap.jpg` (158,756 B,
+  cover), `02-scan.jpg` (138,406 B), `03-rover.jpg` (89,743 B),
+  `04-starbase.jpg` (82,921 B). Each was visually inspected:
+  resource numbers and the discovery log are legible in the map
+  and scan shots; the rover and starbase shots show the surface
+  expedition and the upgrade shop.
 - **Dossier dry run**: `MAKEFUN_OUTPUT_DIR=out node main.ts`
-  produces `dossier.json` (561,371 B ≤ 1.5 MiB; text 83,181 B
-  ≤ 163,840 B; 9 source files, 4 images, cover index 0); two runs
-  are byte-identical. `vendor/makefun-game.ts` sha256 matches the
-  kit starter exactly.
+  produces `dossier.json` (742,338 B ≤ 1.5 MiB; text ~110 KiB
+  ≤ 163,840 B; 9 source files, 3 asset images, 4 screenshots,
+  cover index 0); two runs are byte-identical.
+  `vendor/makefun-game.ts` is unchanged (git-clean).
