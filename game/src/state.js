@@ -1,6 +1,9 @@
-// Run state and rules for Starfall Surveyor: resources, warp costs,
-// scanning, rover expeditions, upgrades, events and win/lose checks.
-// Pure logic with no DOM access, so the test suite can drive it in Node.
+// Run state and rules for Starfall Surveyor: the resource economy
+// (fuel, hull, credits, alloys, data, cargo), warp costs and range,
+// scan quality, rover expedition banking, starbase trade and five
+// upgrade tracks, random warp events, anomaly/Ark-beacon discovery,
+// and the contract win/lose checks. Pure logic with no DOM access,
+// so the test suite can drive full runs in Node.
 
 import { generateGalaxy, laneDistance } from './galaxy.js';
 import { rngFor } from './rng.js';

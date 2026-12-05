@@ -1,5 +1,9 @@
-// Galaxy generation: star systems, warp lanes, planets, sites and the
-// survey contract. Pure data built from a seed; the state module plays on it.
+// Galaxy generation: 26 star systems joined by warp lanes, each with
+// 2–5 typed planets (terran, jungle, ocean, desert, ice, volcanic,
+// barren, gas giant) carrying resource richness, surface hazards and
+// anomaly flags; three systems hold starbases, three planets hide
+// Ark beacons. Pure data built from a seed; the state module plays
+// on it.
 
 import { intRange, pick, planetName, range, rngFor, starName } from './rng.js';
 

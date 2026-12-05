@@ -1,6 +1,25 @@
-// Starfall Surveyor — main loop and screens.
-// Title → star map (warp between systems) → system view (fly, scan,
-// land) → rover expeditions → starbase shop → contract win/lose.
+// Starfall Surveyor — a space exploration game (main loop and screens).
+//
+// You pilot the survey ship SSV Starfall Surveyor under a contract:
+// chart 12 star systems and recover 3 lost Ark beacons within 90
+// cycles. The exploration loop: plot warps across a star map of
+// connected lanes (every jump burns fuel and can trigger an event),
+// fly each system in real time, scan its planets with a three-pass
+// timing minigame (better stops = richer data), then land a rover to
+// harvest resource nodes against a draining battery and surface
+// hazards. Meaningful choices throughout: which lane to risk with
+// limited fuel, which planets are worth a scan or a landing, when to
+// retreat to the lander, and how to spend credits at starbases —
+// fuel, repairs, cargo sales, or five upgrade tracks (scanner, ion
+// engine, cargo hold, rover battery, hull plating) that widen the
+// frontier you can reach. Discoveries drive the run: anomaly signals
+// pinpoint Ark beacons, derelict sites pay out alloys, and every
+// finding lands in the ship's log. Hull or fuel at zero ends the
+// survey; a finished contract scores the run. Every galaxy is seeded
+// (?seed=N), so runs are reproducible and replayable.
+//
+// Screens: title → star map → system view → rover expeditions →
+// starbase shop → contract win/lose. Keyboard + mouse; M mutes.
 
 import { createInput, hitBox } from './input.js';
 import { planetPosition } from './galaxy.js';
@@ -10,9 +29,9 @@ import {
   scoreRun, sellCargo, upgradeCost, warpCost,
 } from './state.js';
 import {
-  COLORS, H, W, bar, button, drawBackdrop, drawEndScreen, drawHud, drawLogPanel,
-  drawRoverScene, drawScanOverlay, drawStarMap, drawSystemView, drawTitle,
-  makeStarfield, mapToScreen, panel, wrapText,
+  COLORS, H, W, bar, button, drawArtCover, drawBackdrop, drawEndScreen, drawHud, drawLogPanel,
+  drawPlanet, drawRoverScene, drawScanOverlay, drawStarMap, drawStation, drawSystemView, drawTitle,
+  loadArt, makeStarfield, mapToScreen, panel, wrapText,
 } from './render.js';
 import { initAudio, sfx, toggleMute } from './audio.js';
 import { stageShot } from './shots.js';
@@ -27,6 +46,7 @@ const seed = Number(params.get('seed') ?? 42);
 const shotMode = params.get('shot');
 
 makeStarfield(seed);
+loadArt();
 let run = createRun(seed);
 const ui = {
   mouse: input.mouse,
@@ -301,7 +321,7 @@ function updateSystem(dt, pressed, clicked, time) {
     const py = cy + pos.y;
     const d = Math.hypot(ship.x - px, ship.y - py);
     if (d < nearestDist) { nearestDist = d; nearest = planet; }
-    if (clicked && Math.hypot(input.mouse.x - px, input.mouse.y - py) < planet.radius + 12) {
+    if (clicked && Math.hypot(input.mouse.x - px, input.mouse.y - py) < planet.radius * 1.55 + 12) {
       ui.selectedPlanet = planet.id;
       sfx.click();
     }
@@ -397,8 +417,16 @@ function drawEventModal() {
 }
 
 function drawShop() {
-  ctx.fillStyle = 'rgba(3,5,12,0.66)';
+  // The station exterior fills the backdrop (painted art when present,
+  // procedural station + planet otherwise) so docking reads as a place.
+  if (!drawArtCover(ctx, 'station', 0.95)) {
+    const hero = { id: 'dock', type: 'ocean', colors: ['#2b6cb0', '#63b3ed', '#bee3f8'], anomaly: false, scanned: false };
+    drawPlanet(ctx, 150, 560, hero, 120, performance.now() / 1000);
+    drawStation(ctx, 1130, 150, performance.now() / 1000, 1.5);
+  }
+  ctx.fillStyle = 'rgba(3,5,12,0.52)';
   ctx.fillRect(0, 0, W, H);
+  drawStation(ctx, 150, 215, performance.now() / 1000, 1.05);
   const x = W / 2 - 330;
   const y = 120;
   panel(ctx, x, y, 660, 470, `${systemHere().name.toUpperCase()} STARBASE — DOCK SERVICES`);
@@ -496,6 +524,7 @@ function drawSystemSide(time) {
   const x = W - 300;
   const planet = selectedPlanet();
   panel(ctx, x, 118, 286, 250, planet ? planet.name.toUpperCase() : 'NO TARGET');
+  if (planet) drawPlanet(ctx, x + 240, 182, planet, 25, performance.now() / 1000);
   ctx.font = '500 13px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = COLORS.ink;
   ctx.textAlign = 'left';
