@@ -13,10 +13,15 @@ tests are unchanged.
 - **Painted backdrop art** (`game/assets/*.jpg`, loaded with a
   procedural fallback so the game never depends on it):
   `nebula.jpg` (AI-generated teal/violet nebula, 1280×714,
-  138,473 B) behind every space view; `surface.jpg` and
-  `station.jpg` (procedurally painted 1600×900 vistas, generated
-  by `tools/make-art.mjs`) behind the rover scene and the starbase
-  shop. Procedural starfields, planets and UI render on top.
+  138,473 B) behind every space view; `surface.jpg` (Gemini
+  painting, 1280×714, 165,198 B — alien canyon under a ringed
+  gas giant with glowing crystals) behind the rover scene, and
+  `station.jpg` (Gemini painting, 1280×714, 210,348 B — a ring
+  station with docking arms) behind the starbase shop. Gemini
+  surface/station art integrated in this revision; procedural
+  starfields, planets and UI render on top, and the rover scene's
+  gameplay ground covers the painting's foreground so its painted
+  rover never doubles the game's.
 - **Richer rendering**: 680-star layered starfield with diffraction
   flares and vignette; planets with atmosphere rims, terminator
   shading, gas-giant rings and red spot, lava cracks, ice caps,
@@ -120,14 +125,15 @@ cycles to spare). Pause/help overlay (H / ?), mute (M), restart
   completed to the win screen → R restarts. Zero console errors,
   zero external requests.
 - **Screenshots** (real renders of the staged `?shot=` scenes,
-  1280×720 JPEG, all ≤ 256 KiB): `01-starmap.jpg` (158,756 B,
-  cover), `02-scan.jpg` (138,406 B), `03-rover.jpg` (89,743 B),
-  `04-starbase.jpg` (82,921 B). Each was visually inspected:
+  1280×720 JPEG, all ≤ 256 KiB): `01-starmap.jpg` (158,747 B,
+  cover), `02-scan.jpg` (138,426 B), `03-rover.jpg` (113,222 B),
+  `04-starbase.jpg` (114,452 B). Each was visually inspected:
   resource numbers and the discovery log are legible in the map
-  and scan shots; the rover and starbase shots show the surface
-  expedition and the upgrade shop.
+  and scan shots; the rover shot shows the expedition over the
+  Gemini canyon vista with the HUD readable, and the starbase
+  shot shows the upgrade shop over the Gemini ring station.
 - **Dossier dry run**: `MAKEFUN_OUTPUT_DIR=out node main.ts`
-  produces `dossier.json` (742,338 B ≤ 1.5 MiB; text ~110 KiB
+  produces `dossier.json` (816,307 B ≤ 1.5 MiB; text ~110 KiB
   ≤ 163,840 B; 9 source files, 3 asset images, 4 screenshots,
   cover index 0); two runs are byte-identical.
   `vendor/makefun-game.ts` is unchanged (git-clean).
