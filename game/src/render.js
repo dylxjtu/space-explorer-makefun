@@ -1075,7 +1075,10 @@ export function drawRoverScene(ctx, run, ui, time) {
     ctx.lineTo(0, H);
     ctx.fill();
   };
-  ridge(486, 92, 2.1, planet.colors[1] + '59');
+  // Over painted art the far ridge drops to a faint haze so the
+  // painted canyon stays the midground; the near ridge still grounds
+  // the gameplay strip (and hides the painting's own foreground).
+  ridge(486, painted ? 56 : 92, 2.1, planet.colors[1] + (painted ? '2b' : '59'));
   ridge(516, 58, 0, 'rgba(16,24,48,0.96)');
   // Ground: planet-tinted strata with a lit horizon line.
   const ground = ctx.createLinearGradient(0, 520, 0, H);
@@ -1139,6 +1142,10 @@ export function drawRoverScene(ctx, run, ui, time) {
       ctx.fillStyle = `rgba(255,209,102,${0.75 * pulse})`;
       ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = 'center';
+      // Dark outline so the label stays readable over bright painted skies.
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(6,9,22,0.85)';
+      ctx.strokeText('ANOMALY', far.x, 108);
       ctx.fillText('ANOMALY', far.x, 108);
     }
   }
