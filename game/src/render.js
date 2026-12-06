@@ -1,17 +1,11 @@
-// All canvas drawing for Starfall Surveyor: the star map with warp
-// lanes and fuel-price tags, real-time system views with orbiting
-// planets, moons, asteroid belts and starbases, the rover surface,
-// and a consistent sci-fi HUD (resource chips, contract progress,
-// discovery log). Planets are rendered per type — terran continents,
-// gas-giant bands and rings, lava cracks, ice caps, desert dunes —
-// over painted nebula, surface and station backdrop art
-// (game/assets/*.jpg) with procedural starfields layered on top;
-// every backdrop falls back to a fully procedural render if its
-// image has not loaded, so the game never depends on the art.
+// Canvas draw systems: star map and warp prices; orbital flight and scan
+// reticle/reveal; rover terrain, hazards and lander; starbase exterior;
+// ship instruments, beacon progress and discovery log. Painted backdrops
+// have procedural fallbacks. Drawing does not change the survey rules.
 
 import { MAP_H, MAP_W, planetPosition } from './galaxy.js';
 import { rngFor } from './rng.js';
-import { contractProgress, warpCost, warpRange } from './state.js';
+import { canWarp, contractProgress, warpCost, warpRange } from './state.js';
 
 export const W = 1280;
 export const H = 720;
@@ -169,8 +163,8 @@ export function drawBackdrop(ctx, time, driftX = 0, driftY = 0) {
 
 export function panel(ctx, x, y, w, h, title = null) {
   const g = ctx.createLinearGradient(x, y, x, y + h);
-  g.addColorStop(0, 'rgba(16,28,56,0.94)');
-  g.addColorStop(1, 'rgba(7,13,28,0.92)');
+  g.addColorStop(0, 'rgba(10,20,40,0.98)');
+  g.addColorStop(1, 'rgba(5,10,23,0.97)');
   ctx.fillStyle = g;
   ctx.strokeStyle = COLORS.panelEdge;
   ctx.lineWidth = 1.5;
@@ -238,6 +232,7 @@ export function bar(ctx, x, y, w, h, frac, color, label, valueText) {
   ctx.textBaseline = 'bottom';
   ctx.fillText(label, x, y - 2);
   ctx.fillStyle = COLORS.ink;
+  ctx.font = '800 22px system-ui, sans-serif';
   ctx.textAlign = 'right';
   ctx.fillText(valueText, x + w, y - 2);
 }
@@ -259,12 +254,11 @@ export function button(ctx, mouse, x, y, w, h, label, opts = {}) {
   return hover;
 }
 
-export function drawShip(ctx, x, y, angle, scale = 1, thrust = 0) {
+export function drawShip(ctx, x, y, angle, scale = 1, thrust = 0, time = performance.now() / 1000) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
   ctx.scale(scale, scale);
-  const now = performance.now();
   if (thrust > 0) {
     // Engine glow orb + layered flame with a white-hot core.
     const glow = ctx.createRadialGradient(-13, 0, 0, -13, 0, 16 + thrust * 10);
@@ -272,7 +266,7 @@ export function drawShip(ctx, x, y, angle, scale = 1, thrust = 0) {
     glow.addColorStop(1, 'transparent');
     ctx.fillStyle = glow;
     ctx.fillRect(-34 - thrust * 12, -22, 44 + thrust * 12, 44);
-    const flame = 12 + thrust * 20 + Math.sin(now / 40) * 3;
+    const flame = 18 + thrust * 34 + Math.sin(time * 25) * 4;
     const g = ctx.createLinearGradient(-12, 0, -12 - flame, 0);
     g.addColorStop(0, 'rgba(230,250,255,0.98)');
     g.addColorStop(0.35, 'rgba(120,200,255,0.8)');
@@ -324,7 +318,7 @@ export function drawShip(ctx, x, y, angle, scale = 1, thrust = 0) {
   ctx.arc(4, 0, 3.8, 0, Math.PI * 2);
   ctx.fill();
   // Blinking navigation lights: port red, starboard green, tail white.
-  const blink = Math.sin(now / 260) > 0;
+  const blink = Math.sin(time / 0.26) > 0;
   ctx.fillStyle = blink ? '#ff6b6b' : '#7a2e2e';
   ctx.beginPath(); ctx.arc(-10, -15, 1.9, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = blink ? '#57e389' : '#2e6b42';
@@ -696,6 +690,39 @@ export function drawStarMap(ctx, run, ui, time) {
       ctx.fillText(label, p.x, p.y + 34);
     }
   }
+  // A lit, labeled pair of alternatives for the frozen cover shot.
+  if (ui.routeFocus) {
+    for (const [index, lead] of [[ui.routeFocus.detour, false], [ui.routeFocus.beacon, true]]) {
+      const s = systems[index];
+      if (!s || s === here) continue;
+      const p = mapToScreen(s.x, s.y);
+      const color = lead ? COLORS.gold : COLORS.accent;
+      const check = canWarp(run, index);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 3;
+      if (lead) ctx.setLineDash([10, 7]);
+      ctx.beginPath();
+      ctx.moveTo(hp.x, hp.y);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      drawStar(ctx, p.x, p.y, s.star, 15, time);
+      s.planets.forEach((planet, i) => {
+        const angle = -Math.PI + i * Math.PI / Math.max(1, s.planets.length - 1);
+        drawPlanet(ctx, p.x + Math.cos(angle) * 46, p.y + Math.sin(angle) * 34, planet, 9 + i % 3 * 3, time);
+      });
+      const label = lead ? 'FINAL ARK SIGNAL' : s.starbase ? 'REFUEL AT STARBASE' : 'SHORT JUMP';
+      panel(ctx, p.x - 103, p.y + 18, 206, 48);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.font = '800 15px system-ui, sans-serif';
+      ctx.fillStyle = color;
+      ctx.fillText(label, p.x, p.y + 23);
+      ctx.font = '700 13px system-ui, sans-serif';
+      ctx.fillStyle = COLORS.ink;
+      ctx.fillText(`${check.cost} fuel · ${check.ok ? 'IN REACH' : 'SHORT ON FUEL'}`, p.x, p.y + 43);
+    }
+  }
   // The ship, large enough to read as the player's vessel, with a
   // pulsing locator ring.
   const pulse = 0.5 + 0.5 * Math.sin(time * 2.6);
@@ -704,7 +731,7 @@ export function drawStarMap(ctx, run, ui, time) {
   ctx.beginPath();
   ctx.arc(hp.x, hp.y - 26, 24 + pulse * 3, 0, Math.PI * 2);
   ctx.stroke();
-  drawShip(ctx, hp.x, hp.y - 26, -Math.PI / 2 + Math.sin(time * 1.3) * 0.12, 1.55, 0.55);
+  drawShip(ctx, hp.x, hp.y - 26, -Math.PI / 2 + Math.sin(time * 1.3) * 0.12, ui.routeFocus ? 2.35 : 1.8, 0.65, time);
 }
 
 export function drawHud(ctx, run, ui, opts = {}) {
@@ -746,24 +773,23 @@ export function drawHud(ctx, run, ui, opts = {}) {
   }
 
   const p = contractProgress(run);
-  panel(ctx, W - 314, 12, 300, 96, 'SURVEY CONTRACT');
-  ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
-  ctx.fillStyle = COLORS.ink;
+  panel(ctx, W - 314, 12, 300, 106, 'SURVEY CONTRACT');
   ctx.textAlign = 'left';
-  ctx.fillText(`Systems charted  ${p.charted} / ${p.chartTarget}`, W - 300, 44);
-  ctx.fillText(`Ark beacons  ${p.beacons} / ${p.beaconTarget}`, W - 300, 66);
-  // Contract progress bars.
-  const miniBar = (x, y, w, frac, color) => {
-    ctx.fillStyle = 'rgba(255,255,255,0.1)';
-    roundRect(ctx, x, y, w, 6, 3);
-    ctx.fill();
-    ctx.fillStyle = color;
-    if (frac > 0) { roundRect(ctx, x, y, Math.max(5, w * Math.min(1, frac)), 6, 3); ctx.fill(); }
-  };
-  miniBar(W - 150, 48, 120, p.charted / p.chartTarget, COLORS.accent);
-  miniBar(W - 150, 70, 120, p.beacons / p.beaconTarget, COLORS.gold);
+  ctx.textBaseline = 'middle';
+  ctx.font = '700 14px system-ui, sans-serif';
+  ctx.fillStyle = COLORS.ink;
+  ctx.fillText('SYSTEMS CHARTED', W - 300, 59);
+  ctx.fillText('ARK BEACONS', W - 300, 83);
   ctx.fillStyle = p.cyclesLeft < 15 ? COLORS.bad : COLORS.dim;
-  ctx.fillText(`Cycles left  ${p.cyclesLeft}`, W - 300, 86);
+  ctx.fillText(`${p.cyclesLeft} cycles left`, W - 300, 105);
+  ctx.textAlign = 'right';
+  ctx.font = '800 23px system-ui, sans-serif';
+  ctx.fillStyle = COLORS.accent;
+  ctx.fillText(`${p.charted}/${p.chartTarget}`, W - 31, 59);
+  ctx.fillStyle = COLORS.gold;
+  ctx.fillText(`${p.beacons}/${p.beaconTarget}`, W - 31, 84);
+  ctx.font = '700 19px system-ui, sans-serif';
+  ctx.fillText('◆'.repeat(p.beacons) + '◇'.repeat(Math.max(0, p.beaconTarget - p.beacons)), W - 94, 83);
 
   // Latest log line as a ticker along the bottom.
   const last = run.log[run.log.length - 1];
@@ -782,12 +808,13 @@ export function drawHud(ctx, run, ui, opts = {}) {
 
 export function drawLogPanel(ctx, run, x, y, w, h) {
   panel(ctx, x, y, w, h, "SHIP'S LOG");
-  ctx.font = '500 12.5px "Segoe UI", system-ui, sans-serif';
+  const lineHeight = h >= 200 ? 22 : 17;
+  ctx.font = `600 ${h >= 200 ? 16 : 13}px system-ui, sans-serif`;
   ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
   // Keep whole entries: accumulate wrapped lines from the newest entry
   // backwards until the panel is full, so no orphan wrap line leads.
-  const maxLines = Math.floor((h - 52) / 17);
+  const maxLines = Math.floor((h - 52) / lineHeight);
   const blocks = [];
   let total = 0;
   for (let i = run.log.length - 1; i >= 0; i--) {
@@ -802,7 +829,7 @@ export function drawLogPanel(ctx, run, x, y, w, h) {
     for (const { line, kind } of block) {
       ctx.fillStyle = kind === 'beacon' ? COLORS.gold : kind === 'discovery' ? '#a7e8c8' : kind === 'event' ? '#f2c9a0' : COLORS.dim;
       ctx.fillText(line, x + 14, ly);
-      ly += 17;
+      ly += lineHeight;
     }
   }
 }
@@ -824,8 +851,7 @@ export function wrapText(ctx, text, maxWidth) {
   return lines;
 }
 
-export function drawSystemView(ctx, run, ui, time) {
-  const system = run.galaxy.systems[run.systemIndex];
+function drawOrbitalScene(ctx, system, ui, time) {
   const cx = W / 2 - 90;
   const cy = H / 2 + 26;
   const VIS = 1.55; // planets render larger than their logic radius
@@ -924,24 +950,42 @@ export function drawSystemView(ctx, run, ui, time) {
     ctx.fillText(sub, px, py + vr + 23);
   }
 
+}
+
+export function drawSystemView(ctx, run, ui, time) {
+  const system = run.galaxy.systems[run.systemIndex];
+  if (ui.scanCloseup && ui.scanResult) {
+    drawPlanet(ctx, 385, 335, ui.scanResult.planet, 154, time);
+    ctx.strokeStyle = 'rgba(110,231,255,0.65)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([12, 8]);
+    ctx.beginPath();
+    ctx.arc(385, 335, 174, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  } else {
+    drawOrbitalScene(ctx, system, ui, time);
+  }
+
   // Scan beam: a pulsing cone from the ship to the planet under scan,
   // with expanding reticle rings where it lands.
-  if (ui.scan) {
-    const planet = ui.scan.planet;
+  const scan = ui.scan ?? ui.scanResult;
+  if (scan) {
+    const { planet } = scan;
     const pos = planetPosition(system, planet, time);
-    const px = cx + pos.x;
-    const py = cy + pos.y;
-    const vr = planet.radius * VIS;
+    const px = ui.scanCloseup ? 385 : W / 2 - 90 + pos.x;
+    const py = ui.scanCloseup ? 335 : H / 2 + 26 + pos.y;
+    const vr = ui.scanCloseup ? 154 : planet.radius * 1.55;
     const beam = ctx.createLinearGradient(ui.ship.x, ui.ship.y, px, py);
     beam.addColorStop(0, 'rgba(110,231,255,0.5)');
     beam.addColorStop(1, 'rgba(110,231,255,0.06)');
     ctx.fillStyle = beam;
     const ang = Math.atan2(py - ui.ship.y, px - ui.ship.x);
-    const spread = 0.09;
+    const spread = ui.scanCloseup ? 0.62 : 0.24;
     ctx.beginPath();
     ctx.moveTo(ui.ship.x, ui.ship.y);
-    ctx.lineTo(px + Math.cos(ang + spread) * vr, py + Math.sin(ang + spread) * vr);
-    ctx.lineTo(px + Math.cos(ang - spread) * vr, py + Math.sin(ang - spread) * vr);
+    ctx.lineTo(px + Math.cos(ang + Math.PI / 2) * vr * spread, py + Math.sin(ang + Math.PI / 2) * vr * spread);
+    ctx.lineTo(px - Math.cos(ang + Math.PI / 2) * vr * spread, py - Math.sin(ang + Math.PI / 2) * vr * spread);
     ctx.closePath();
     ctx.fill();
     ctx.strokeStyle = 'rgba(165,243,255,0.8)';
@@ -966,15 +1010,58 @@ export function drawSystemView(ctx, run, ui, time) {
       const t0 = ui.ship.trail[i - 1];
       const t1 = ui.ship.trail[i];
       const frac = i / ui.ship.trail.length;
-      ctx.strokeStyle = `rgba(110,231,255,${0.08 + frac * 0.4})`;
-      ctx.lineWidth = 1 + frac * 2.6;
+      ctx.strokeStyle = `rgba(110,231,255,${0.12 + frac * 0.65})`;
+      ctx.lineWidth = 2 + frac * (ui.scanCloseup ? 9 : 4);
       ctx.beginPath();
       ctx.moveTo(t0.x, t0.y);
       ctx.lineTo(t1.x, t1.y);
       ctx.stroke();
     }
   }
-  drawShip(ctx, ui.ship.x, ui.ship.y, ui.ship.angle, 1.4, ui.ship.thrust);
+  drawShip(ctx, ui.ship.x, ui.ship.y, ui.ship.angle, ui.scanCloseup ? 3.1 : 1.75, ui.ship.thrust, time);
+}
+
+export function drawScanResult(ctx, run, ui, time) {
+  const { planet, dataGain, quality, started } = ui.scanResult;
+  const age = Math.max(0, time - started);
+  const system = run.galaxy.systems[run.systemIndex];
+  const pos = planetPosition(system, planet, time);
+  const px = ui.scanCloseup ? 385 : W / 2 - 90 + pos.x;
+  const py = ui.scanCloseup ? 335 : H / 2 + 26 + pos.y;
+  for (let i = 0; i < planet.richness; i++) {
+    const a = 2.7 + i * 1.85;
+    const d = (0.25 + (i % 3) * 0.15) * (ui.scanCloseup ? 154 : planet.radius * 1.55);
+    const size = ui.scanCloseup ? 10 : 4;
+    ctx.save();
+    ctx.translate(px + Math.cos(a) * d, py + Math.sin(a) * d);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = COLORS.gold;
+    ctx.strokeStyle = '#102138';
+    ctx.lineWidth = ui.scanCloseup ? 3 : 1.5;
+    ctx.fillRect(-size, -size, 2 * size, 2 * size);
+    ctx.strokeRect(-size, -size, 2 * size, 2 * size);
+    ctx.restore();
+  }
+  if (ui.scanCloseup) {
+    ctx.font = '900 46px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = COLORS.accent;
+    ctx.fillText(`+${dataGain} DATA`, 717, 290 - Math.min(1, age) * 30);
+  }
+  const w = ui.scanCloseup ? 740 : 490;
+  const x = ui.scanCloseup ? 112 : (W - w) / 2;
+  const y = ui.scanCloseup ? 546 : 563;
+  panel(ctx, x, y, w, ui.scanCloseup ? 111 : 88);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `900 ${ui.scanCloseup ? 43 : 26}px system-ui, sans-serif`;
+  ctx.fillStyle = planet.anomaly ? COLORS.gold : COLORS.accent;
+  ctx.fillText(planet.anomaly ? 'ANOMALY DETECTED' : 'SCAN COMPLETE', x + w / 2, y + 32);
+  ctx.font = `700 ${ui.scanCloseup ? 24 : 16}px system-ui, sans-serif`;
+  ctx.fillStyle = COLORS.ink;
+  const yieldText = ui.scanCloseup ? '' : ` · +${dataGain} data`;
+  ctx.fillText(`${Math.round(quality * 100)}% signal · ${planet.richness} nodes revealed${yieldText}`, x + w / 2, y + (ui.scanCloseup ? 77 : 63));
 }
 
 export function drawScanOverlay(ctx, run, ui) {
@@ -1087,7 +1174,7 @@ export function drawRoverScene(ctx, run, ui, time) {
   ground.addColorStop(1, '#0a0f20');
   ctx.fillStyle = ground;
   ctx.fillRect(0, 520, W, H - 520);
-  ctx.fillStyle = planet.colors[0] + '66';
+  ctx.fillStyle = planet.colors[2] + 'b3';
   ctx.fillRect(0, 520, W, 4);
   ctx.strokeStyle = 'rgba(140,165,215,0.13)';
   ctx.lineWidth = 2;
@@ -1129,25 +1216,22 @@ export function drawRoverScene(ctx, run, ui, time) {
     ctx.closePath();
     ctx.fill();
   }
-  // Anomaly beacon: a pillar of gold light over the farthest node.
-  if (planet.anomaly) {
-    const far = [...scene.nodes].sort((a, b) => Math.abs(b.x - scene.x) - Math.abs(a.x - scene.x))[0];
-    if (far) {
-      const pulse = 0.6 + 0.4 * Math.sin(time * 2.2);
-      const beam = ctx.createLinearGradient(0, 120, 0, 540);
-      beam.addColorStop(0, 'transparent');
-      beam.addColorStop(1, `rgba(255,209,102,${0.3 * pulse})`);
-      ctx.fillStyle = beam;
-      ctx.fillRect(far.x - 9, 120, 18, 420);
-      ctx.fillStyle = `rgba(255,209,102,${0.75 * pulse})`;
-      ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      // Dark outline so the label stays readable over bright painted skies.
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = 'rgba(6,9,22,0.85)';
-      ctx.strokeText('ANOMALY', far.x, 108);
-      ctx.fillText('ANOMALY', far.x, 108);
-    }
+  // Mark the unresolved lead separately from the volatile pickup icons.
+  if (planet.anomaly && scene.nodes.length) {
+    const bx = Math.max(115, Math.min(W - 115, scene.beaconX ?? scene.nodes.at(-1).x));
+    const beam = ctx.createLinearGradient(0, 181, 0, 536);
+    beam.addColorStop(0, 'rgba(255,209,102,0.10)');
+    beam.addColorStop(1, 'rgba(255,209,102,0.85)');
+    ctx.fillStyle = beam;
+    ctx.fillRect(bx - 13, 181, 26, 355);
+    ctx.fillStyle = 'rgba(255,246,195,0.82)';
+    ctx.fillRect(bx - 3, 188, 6, 348);
+    panel(ctx, bx - 106, 139, 212, 42);
+    ctx.font = '900 25px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = COLORS.gold;
+    ctx.fillText('ARK SIGNAL', bx, 160);
   }
   // Resource nodes
   for (const node of scene.nodes) {
@@ -1190,12 +1274,13 @@ export function drawRoverScene(ctx, run, ui, time) {
     ctx.ellipse(hz.x, 540, hz.r, 16, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
+    const hx = Math.max(76, Math.min(W - 76, hz.x));
+    panel(ctx, hx - 70, 573, 140, 32);
     ctx.fillStyle = COLORS.bad;
-    ctx.font = '700 14px sans-serif';
+    ctx.font = '800 17px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('⚠', hz.x, 528);
-    ctx.font = '700 9.5px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(hz.kind.toUpperCase(), hz.x, 552);
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`⚠ ${hz.kind.toUpperCase()}`, hx, 589);
   }
   // Lander with a blinking beacon and a pool of light.
   const pool = ctx.createRadialGradient(scene.landerX, 540, 0, scene.landerX, 540, 70);
@@ -1231,19 +1316,20 @@ export function drawRoverScene(ctx, run, ui, time) {
   const rx = scene.x;
   const ry = 540;
   const facing = scene.vx < -1 ? -1 : 1;
-  const cone = ctx.createLinearGradient(rx, ry - 20, rx + facing * 150, ry);
-  cone.addColorStop(0, 'rgba(255,240,190,0.3)');
+  const cone = ctx.createLinearGradient(rx + facing * 50, ry - 33, rx + facing * 238, ry + 25);
+  cone.addColorStop(0, 'rgba(255,242,195,0.83)');
+  cone.addColorStop(0.45, 'rgba(255,230,145,0.36)');
   cone.addColorStop(1, 'transparent');
   ctx.fillStyle = cone;
   ctx.beginPath();
-  ctx.moveTo(rx + facing * 16, ry - 24);
-  ctx.lineTo(rx + facing * 150, ry - 6);
-  ctx.lineTo(rx + facing * 150, ry + 12);
+  ctx.moveTo(rx + facing * 50, ry - 33);
+  ctx.lineTo(rx + facing * 238, ry - 66);
+  ctx.lineTo(rx + facing * 238, ry + 23);
   ctx.closePath();
   ctx.fill();
   ctx.save();
   ctx.translate(rx, ry);
-  ctx.scale(1.75, 1.75);
+  ctx.scale(2.8, 2.8);
   ctx.fillStyle = '#e2ebf9';
   roundRect(ctx, -20, -16, 40, 16, 4);
   ctx.fill();
@@ -1296,17 +1382,24 @@ export function drawRoverScene(ctx, run, ui, time) {
   }
   ctx.globalAlpha = 1;
   // Expedition HUD
-  panel(ctx, 14, 12, 460, 118, `ROVER EXPEDITION — ${planet.name.toUpperCase()}`);
-  bar(ctx, 28, 66, 190, 10, scene.battery / scene.batteryMax, COLORS.accent, 'BATTERY', `${Math.ceil(scene.battery)}`);
-  ctx.font = '600 14px "Segoe UI", system-ui, sans-serif';
-  ctx.fillStyle = COLORS.ink;
+  panel(ctx, 14, 12, 500, 137, 'ROVER EXPEDITION');
+  bar(ctx, 28, 88, 190, 12, scene.battery / scene.batteryMax, COLORS.accent, 'BATTERY', `${Math.ceil(scene.battery)} s`);
+  ctx.font = '800 29px system-ui, sans-serif';
+  ctx.fillStyle = COLORS.gold;
   ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillText(`Nodes ${scene.collected}/${scene.nodes.length} · Fuel ${Math.floor(run.fuel)} · Hull ${Math.floor(run.hull)}`, 238, 52);
-  ctx.fillText('Return to the lander before the battery dies', 28, 84);
-  if (planet.anomaly) {
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`${scene.collected}/${scene.nodes.length} NODES`, 260, 76);
+  ctx.font = '700 20px system-ui, sans-serif';
+  ctx.fillStyle = COLORS.ink;
+  ctx.fillText(scene.collected ? '← Return to lander to bank cargo' : 'Collect nodes and return to the lander', 28, 122);
+  if (scene.justCollected) {
+    ctx.font = '900 32px system-ui, sans-serif';
     ctx.fillStyle = COLORS.gold;
-    ctx.fillText('Anomaly signal strong here — collect a node to pinpoint it', 28, 102);
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = '#081222';
+    ctx.lineWidth = 5;
+    ctx.strokeText('+1 FUEL NODE', rx, ry - 126);
+    ctx.fillText('+1 FUEL NODE', rx, ry - 126);
   }
 }
 
