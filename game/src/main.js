@@ -26,12 +26,12 @@ import { planetPosition } from './galaxy.js';
 import {
   UPGRADES, addLog, buyFuel, buyUpgrade, canWarp, createRun, doScan, doWarp,
   finishExpedition, lootSite, repairHull, resolveEvent, scanSweetSpot,
-  scoreRun, sellCargo, upgradeCost, warpCost,
+  scoreRun, sellCargo, upgradeCost,
 } from './state.js';
 import {
-  COLORS, H, W, bar, button, drawArtCover, drawBackdrop, drawEndScreen, drawHud, drawLogPanel,
-  drawPlanet, drawRoverScene, drawScanOverlay, drawStarMap, drawStation, drawSystemView, drawTitle,
-  loadArt, makeStarfield, mapToScreen, panel, wrapText,
+  COLORS, H, W, button, drawArtCover, drawBackdrop, drawEndScreen, drawHud, drawLogPanel,
+  drawPlanet, drawRoverScene, drawScanOverlay, drawScanResult, drawShip, drawStarMap, drawStation, drawSystemView, drawTitle,
+  loadArt, makeStarfield, mapToScreen, panel, roundRect, wrapText,
 } from './render.js';
 import { initAudio, sfx, toggleMute } from './audio.js';
 import { stageShot } from './shots.js';
@@ -55,6 +55,7 @@ const ui = {
   selectedPlanet: null,
   ship: { x: W / 2 - 90, y: H / 2 + 160, vx: 0, vy: 0, angle: -Math.PI / 2, thrust: 0, trail: [] },
   scan: null,
+  scanResult: null,
   rover: null,
   shopOpen: false,
   helpOpen: false,
@@ -88,9 +89,11 @@ function enterSystem() {
   ui.ship.vy = 0;
   ui.ship.trail = [];
   ui.selectedPlanet = systemHere().planets[0]?.id ?? null;
+  ui.scanResult = null;
 }
 
 function startScan(planet) {
+  ui.scanResult = null;
   ui.scan = {
     planet,
     position: 0,
@@ -117,10 +120,7 @@ function stopScanPass() {
     const avg = scan.scores.reduce((a, b) => a + b, 0) / scan.scores.length;
     const result = doScan(run, scan.planet, avg);
     if (result.perfect) sfx.scanPerfect();
-    say(
-      `Scan complete: ${scan.planet.name} — ${scan.planet.typeLabel}, ${scan.planet.richness} nodes, +${result.dataGain} data${scan.planet.anomaly ? ' · ANOMALY!' : ''}`,
-      4,
-    );
+    ui.scanResult = { planet: scan.planet, quality: avg, dataGain: result.dataGain, started: performance.now() / 1000 };
     ui.scan = null;
   } else {
     scan.position = scan.pass % 2 === 0 ? 0 : 1;
@@ -206,7 +206,9 @@ function newRun() {
   run = createRun(seed);
   ui.screen = 'map';
   ui.shopOpen = false;
+  ui.installedUpgrade = null;
   ui.scan = null;
+  ui.scanResult = null;
   ui.rover = null;
   ui.selectedPlanet = null;
   addLog(run, 'Survey contract accepted at ' + systemHere().name + ' Starbase. Chart 12 systems, recover 3 Ark beacons.', 'info');
@@ -247,6 +249,8 @@ function update(dt, time) {
     if (run.over.win) sfx.win();
     else sfx.lose();
   }
+
+  if (ui.scanResult && time - ui.scanResult.started > 4) ui.scanResult = null;
 
   if (ui.warpAnim > 0) {
     ui.warpAnim -= dt;
@@ -416,19 +420,21 @@ function drawEventModal() {
   });
 }
 
-function drawShop() {
-  // The station exterior fills the backdrop (painted art when present,
-  // procedural station + planet otherwise) so docking reads as a place.
-  if (!drawArtCover(ctx, 'station', 0.95)) {
-    const hero = { id: 'dock', type: 'ocean', colors: ['#2b6cb0', '#63b3ed', '#bee3f8'], anomaly: false, scanned: false };
-    drawPlanet(ctx, 150, 560, hero, 120, performance.now() / 1000);
-    drawStation(ctx, 1130, 150, performance.now() / 1000, 1.5);
+function drawShop(time) {
+  // Draw after the flight view, but before the HUD so the survey contract
+  // stays visible at the dock. No procedural ring over the painted ring.
+  if (!drawArtCover(ctx, 'station')) {
+    drawBackdrop(ctx, time);
+    drawPlanet(ctx, 800, 550, { id: 'dock', type: 'ocean', colors: ['#2b6cb0', '#63b3ed', '#bee3f8'] }, 115, time);
+    drawStation(ctx, 950, 330, time, 3.8);
   }
-  ctx.fillStyle = 'rgba(3,5,12,0.52)';
+  ctx.fillStyle = 'rgba(3,5,12,0.17)';
   ctx.fillRect(0, 0, W, H);
-  drawStation(ctx, 150, 215, performance.now() / 1000, 1.05);
-  const x = W / 2 - 330;
-  const y = 120;
+  drawShip(ctx, 746, 482, -0.27, 2.9, 0, time);
+  // Keep the live shop's existing control positions; the press view
+  // shifts the same panel away from the ring for the wider composition.
+  const x = ui.frozenTime === null ? W / 2 - 330 : 24;
+  const y = ui.frozenTime === null ? 120 : 138;
   panel(ctx, x, y, 660, 470, `${systemHere().name.toUpperCase()} STARBASE — DOCK SERVICES`);
   ctx.font = '600 14px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = COLORS.ink;
@@ -450,15 +456,31 @@ function drawShop() {
     const ry = y + 150 + i * 56;
     const level = run.upgrades[def.id];
     const cost = upgradeCost(run, def.id);
+    const installed = ui.installedUpgrade === def.id;
+    if (installed) {
+      ctx.fillStyle = '#173c40';
+      roundRect(ctx, x + 9, ry - 10, 642, 50, 6);
+      ctx.fill();
+      ctx.fillStyle = COLORS.good;
+      ctx.fillRect(x + 9, ry - 8, 4, 46);
+    }
     ctx.textAlign = 'left';
-    ctx.font = '600 14px "Segoe UI", system-ui, sans-serif';
-    ctx.fillStyle = COLORS.ink;
+    ctx.textBaseline = 'top';
+    ctx.font = installed ? '800 20px system-ui, sans-serif' : '700 16px system-ui, sans-serif';
+    ctx.fillStyle = installed ? COLORS.good : COLORS.ink;
     ctx.fillText(`${def.name}  ${'◆'.repeat(level)}${'◇'.repeat(def.max - level)}`, x + 18, ry);
     ctx.font = '500 12px "Segoe UI", system-ui, sans-serif';
     ctx.fillStyle = COLORS.dim;
     ctx.fillText(def.desc, x + 18, ry + 18);
     button(ctx, input.mouse, x + 470, ry - 6, 172, 38, cost === null ? 'MAXED' : `Buy · ${cost} cr`, { disabled: cost === null || run.credits < cost });
-    if (cost !== null) ui.buttons.push({ x: x + 470, y: ry - 6, w: 172, h: 38, action: () => { const r = buyUpgrade(run, def.id); if (r.ok) { sfx.buy(); say(`${def.name} upgraded.`); } } });
+    if (cost !== null) ui.buttons.push({ x: x + 470, y: ry - 6, w: 172, h: 38, action: () => { const r = buyUpgrade(run, def.id); if (r.ok) { ui.installedUpgrade = def.id; sfx.buy(); say(`${def.name} upgraded.`); } } });
+    if (installed) {
+      ctx.font = '800 15px system-ui, sans-serif';
+      ctx.fillStyle = COLORS.good;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('JUST INSTALLED', x + 451, ry + 11);
+    }
   });
   button(ctx, input.mouse, x + 230, y + 412, 200, 42, 'Undock (Esc)');
   ui.buttons.push({ x: x + 230, y: y + 412, w: 200, h: 42, action: () => { ui.shopOpen = false; } });
@@ -524,7 +546,7 @@ function drawSystemSide(time) {
   const x = W - 300;
   const planet = selectedPlanet();
   panel(ctx, x, 118, 286, 250, planet ? planet.name.toUpperCase() : 'NO TARGET');
-  if (planet) drawPlanet(ctx, x + 240, 182, planet, 25, performance.now() / 1000);
+  if (planet) drawPlanet(ctx, x + 240, 182, planet, 25, time);
   ctx.font = '500 13px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = COLORS.ink;
   ctx.textAlign = 'left';
@@ -589,18 +611,30 @@ function draw(time) {
     drawRoverScene(ctx, run, ui, time);
     drawHud(ctx, run, ui, { shipPanel: false });
   } else {
-    drawBackdrop(ctx, time, ui.screen === 'system' ? -ui.ship.x * 0.02 : 0, 0);
-    if (ui.screen === 'map') {
-      drawStarMap(ctx, run, ui, time);
-      drawMapSide();
+    if (ui.shopOpen) {
+      drawShop(time);
     } else {
-      drawSystemView(ctx, run, ui, time);
-      drawSystemSide(time);
-      if (ui.scan) drawScanOverlay(ctx, run, ui);
+      drawFlightView(time);
     }
     drawHud(ctx, run, ui);
-    if (ui.shopOpen) drawShop();
   }
+  drawOverlays(time);
+}
+
+function drawFlightView(time) {
+  drawBackdrop(ctx, time, ui.screen === 'system' ? -ui.ship.x * 0.02 : 0, 0);
+  if (ui.screen === 'map') {
+    drawStarMap(ctx, run, ui, time);
+    drawMapSide();
+  } else {
+    drawSystemView(ctx, run, ui, time);
+    drawSystemSide(time);
+    if (ui.scan) drawScanOverlay(ctx, run, ui);
+    else if (ui.scanResult) drawScanResult(ctx, run, ui, time);
+  }
+}
+
+function drawOverlays(time) {
   if (ui.warpAnim > 0) drawWarpStreaks(time);
   if (run.pendingEvent && ui.screen !== 'title') drawEventModal();
   if (ui.helpOpen) drawHelp();

@@ -1,9 +1,9 @@
-// Run state and rules for Starfall Surveyor: the resource economy
-// (fuel, hull, credits, alloys, data, cargo), warp costs and range,
-// scan quality, rover expedition banking, starbase trade and five
-// upgrade tracks, random warp events, anomaly/Ark-beacon discovery,
-// and the contract win/lose checks. Pure logic with no DOM access,
-// so the test suite can drive full runs in Node.
+// Survey contract (set in galaxy.js): chart 12 systems and recover 3 Ark
+// beacons in 90 cycles. Warp range caps each jump; distance sets fuel cost.
+// Scan quality sets data yield, and anomaly leads tell you where to land.
+// Surface hazards drain battery and scar the hull; return to bank the haul.
+// Trade fuel, repairs and cargo against five upgrades to reach farther.
+// Pure game rules: the UI and Node tests call the same functions.
 
 import { generateGalaxy, laneDistance } from './galaxy.js';
 import { rngFor } from './rng.js';

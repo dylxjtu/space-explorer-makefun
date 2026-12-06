@@ -1,133 +1,122 @@
-// Screenshot staging: ?shot=map|scan|rover|shop builds a deterministic
-// mid-game state so the maker's screenshots show the real game at its best.
+// Frozen press views: late-contract routing, scan payoff, a low-battery
+// expedition, and a starbase upgrade. These fixtures never run in live play.
+import { addLog, buyUpgrade, canWarp, doScan, finishExpedition } from './state.js';
+import { mapToScreen } from './render.js';
 
-import { planetPosition } from './galaxy.js';
-import { addLog, buyUpgrade, canWarp, doScan, doWarp, finishExpedition } from './state.js';
+const SHOT_TIME = 14.25;
+const LATE_CYCLE = 72;
 
-function warpAlong(run, hops) {
-  for (let i = 0; i < hops; i++) {
-    const here = run.galaxy.systems[run.systemIndex];
-    const next = here.lanes.find((n) => !run.galaxy.systems[n].charted) ?? here.lanes[0];
-    if (next === undefined) break;
-    run.pendingEvent = null;
-    doWarp(run, next);
-    run.pendingEvent = null;
-  }
+function beaconWorlds(run) {
+  return run.galaxy.systems.flatMap((system) => system.planets.filter((planet) => planet.beacon)
+    .map((planet) => ({ system, planet })));
 }
 
-function richLog(run) {
-  addLog(run, 'Scanned Velka b (Ocean): storms hazard, 4 resource nodes. +7 data.', 'info');
-  addLog(run, 'Rover returned from Velka b: 3 nodes, +30 fuel.', 'info');
-  addLog(run, 'Charted Orithe Deep (Blue-white). 4 worlds on scope.', 'discovery');
-  addLog(run, 'Scanned Orithe Deep c (Jungle): surface calm, 3 resource nodes, ANOMALY signal. +8 data.', 'discovery');
-  addLog(run, 'Ion storm crossing: The storm scourged the hull (-9) but the lane held.', 'event');
+function stageContract(run, here, lead, extra) {
+  const recoveries = beaconWorlds(run).filter(({ planet }) => planet !== lead.planet);
+  const known = new Set([run.galaxy.homeIndex, here.index, lead.system.index, extra?.index,
+    ...recoveries.map(({ system }) => system.index)].filter(Number.isInteger));
+  const nearby = [...run.galaxy.systems].sort((a, b) =>
+    Math.hypot(a.x - here.x, a.y - here.y) - Math.hypot(b.x - here.x, b.y - here.y));
+  for (const system of nearby) if (known.size < 9) known.add(system.index);
+  for (const system of run.galaxy.systems) system.charted = system.visited = known.has(system.index);
+  run.chartedCount = known.size;
+  run.systemIndex = here.index;
+  run.fuel = run.fuelMax;
+  run.cycles = LATE_CYCLE - 6;
+  for (const { planet } of recoveries) {
+    doScan(run, planet, 0.93);
+    finishExpedition(run, planet, 2, 0);
+  }
+  Object.assign(run, { cycles: LATE_CYCLE, fuel: 41, hull: 68, credits: 214, alloys: 6, data: 5, log: [] });
+  addLog(run, 'Ark beacon #2 secured', 'beacon');
+  addLog(run, 'Rover haul: +30 fuel', 'info');
+  addLog(run, 'Ion storm: hull −9', 'event');
+}
+
+function pickCoverRoute(run) {
+  // At stock range, two in-range jumps can straddle a tight fuel budget
+  // only below ~31 units. Use real prices rather than hand-labeling lanes.
+  run.fuel = 22;
+  const options = [];
+  for (const lead of beaconWorlds(run)) {
+    const bp = mapToScreen(lead.system.x, lead.system.y);
+    if (bp.x < 170 || bp.x > 800 || bp.y < 230 || bp.y > 555) continue;
+    for (const here of run.galaxy.systems) {
+      run.systemIndex = here.index;
+      const blocked = canWarp(run, lead.system.index);
+      const hp = mapToScreen(here.x, here.y);
+      if (blocked.reason !== 'fuel' || hp.x < 160 || hp.x > 770 || hp.y < 250 || hp.y > 540) continue;
+      for (const stop of run.galaxy.systems) {
+        const jump = canWarp(run, stop.index);
+        const sp = mapToScreen(stop.x, stop.y);
+        if (!jump.ok || sp.y < 200 || sp.y > 570 || sp.x < 130 || sp.x > 820) continue;
+        const separation = Math.hypot(sp.x - bp.x, sp.y - bp.y);
+        const score = (stop.starbase ? 210 : 0) + Math.min(separation, 330)
+          - Math.hypot(hp.x - 480, hp.y - 390) * 0.65 - Math.max(0, 85 - Math.hypot(sp.x - hp.x, sp.y - hp.y)) * 3;
+        options.push({ lead, here, stop, score });
+      }
+    }
+  }
+  return options.sort((a, b) => b.score - a.score)[0];
 }
 
 export function stageShot(name, api) {
   api.newRun();
   const run = api.getRun();
-  const ui = api.ui;
-  ui.frozenTime = 14.25;
+  const { ui } = api;
+  ui.frozenTime = SHOT_TIME;
+  const home = run.galaxy.systems[run.galaxy.homeIndex];
+  const cover = pickCoverRoute(run);
+  const lead = cover?.lead ?? beaconWorlds(run)[0];
 
   if (name === 'map') {
-    warpAlong(run, 3);
-    const here = run.galaxy.systems[run.systemIndex];
-    doScan(run, here.planets[0], 0.94);
-    finishExpedition(run, here.planets[0], 2, 0);
-    run.fuel = 96;
-    run.hull = 82;
-    run.credits = 214;
-    run.alloys = 6;
-    run.data = 11;
-    richLog(run);
+    const here = cover?.here ?? home;
+    stageContract(run, here, lead, cover?.stop);
+    run.fuel = 22;
+    doScan(run, lead.planet, 0.95);
+    run.log.pop();
+    addLog(run, 'Final Ark signal located', 'discovery');
     ui.screen = 'map';
-    // Stage the ship at a charted system near the map centre so the
-    // range ring and lanes read well in the cover shot.
-    const centre = { x: 800, y: 500 };
-    const central = run.galaxy.systems
-      .filter((s) => s.charted)
-      .sort((a, b) => Math.hypot(a.x - centre.x, a.y - centre.y) - Math.hypot(b.x - centre.x, b.y - centre.y))[0];
-    run.systemIndex = central.index;
-    const reachable = run.galaxy.systems.find((s) => s.index !== run.systemIndex && canWarp(run, s.index).ok);
-    ui.hoverSystem = reachable?.index ?? central.lanes[0] ?? -1;
-    api.say('Warp lane plotted — 4 systems charted, anomaly lead in Orithe Deep', 9999);
+    ui.hoverSystem = cover?.stop.index ?? -1;
+    ui.routeFocus = { detour: cover?.stop.index, beacon: lead.system.index };
   }
 
-  if (name === 'scan') {
-    warpAlong(run, 2);
+  if (name === 'scan' || name === 'rover') {
+    stageContract(run, lead.system, lead);
     api.enterSystem();
-    const system = run.galaxy.systems[run.systemIndex];
-    const planet = system.planets.find((p) => p.anomaly) ?? system.planets[1] ?? system.planets[0];
-    planet.anomaly = true;
+    const planet = lead.planet;
     ui.selectedPlanet = planet.id;
-    const pos = planetPosition(system, planet, ui.frozenTime);
-    ui.ship.x = 1280 / 2 - 90 + pos.x + planet.radius + 46;
-    ui.ship.y = 720 / 2 + 26 + pos.y + 18;
-    ui.ship.angle = Math.PI;
-    ui.ship.thrust = 0.7;
-    ui.ship.trail = [
-      { x: ui.ship.x + 90, y: ui.ship.y + 26 },
-      { x: ui.ship.x + 55, y: ui.ship.y + 14 },
-      { x: ui.ship.x + 24, y: ui.ship.y + 5 },
-      { x: ui.ship.x, y: ui.ship.y },
-    ];
-    doScan(run, system.planets[0], 0.88);
-    run.fuel = 104;
-    run.hull = 91;
-    run.credits = 168;
-    run.data = 9;
-    api.startScan(planet);
-    ui.scan.pass = 1;
-    ui.scan.scores = [0.93];
-    ui.scan.center = 0.52;
-    ui.scan.position = 0.47;
-    richLog(run);
-  }
-
-  if (name === 'rover') {
-    warpAlong(run, 1);
-    api.enterSystem();
-    const system = run.galaxy.systems[run.systemIndex];
-    const planet = system.planets.reduce((a, b) => (b.richness > a.richness ? b : a), system.planets[0]);
-    planet.hazard = planet.hazard === 'calm' ? 'storms' : planet.hazard;
-    planet.anomaly = true;
-    doScan(run, planet, 0.95);
-    api.startRover(planet);
-    const scene = ui.rover;
-    scene.nodes[0].taken = true;
-    if (scene.nodes[1]) scene.nodes[1].taken = true;
-    scene.collected = Math.min(2, scene.nodes.length);
-    scene.x = scene.nodes[scene.collected]?.x - 120 ?? 560;
-    scene.battery = scene.batteryMax * 0.58;
-    scene.particles = [
-      { x: scene.x - 22, y: 544, r: 4, life: 0.4 },
-      { x: scene.x - 34, y: 540, r: 3, life: 0.3 },
-      { x: scene.x - 14, y: 548, r: 2.5, life: 0.45 },
-    ];
-    run.fuel = 88;
-    run.hull = 76;
-    run.credits = 142;
-    run.alloys = 9;
-    richLog(run);
-    api.say(`Node collected (${scene.collected}/${scene.nodes.length}) — anomaly signal strengthening`, 9999);
+    if (name === 'scan') {
+      run.upgrades.scanner = 1;
+      const quality = 0.95;
+      const { dataGain } = doScan(run, planet, quality);
+      ui.scanResult = { planet, quality, dataGain, started: SHOT_TIME - 0.6 };
+      ui.scanCloseup = true;
+      Object.assign(ui.ship, { x: 827, y: 410, angle: -2.85, thrust: 1,
+        trail: [{ x: 1055, y: 502 }, { x: 983, y: 473 }, { x: 902, y: 439 }, { x: 827, y: 410 }] });
+    } else {
+      // Dress a volatile expedition to fit the painted canyon. The tally,
+      // pickups and hazard renderer still read the real rover state.
+      Object.assign(planet, { richness: 4, rich: 'volatiles', hazard: 'storms' });
+      doScan(run, planet, 0.95);
+      api.startRover(planet);
+      const scene = ui.rover;
+      scene.nodes.forEach((node, i) => { node.x = [270, 420, 615, 1015][i]; node.taken = i < 3; });
+      scene.hazards.forEach((hazard, i) => { hazard.x = [376, 845][i]; });
+      Object.assign(scene, { collected: 3, x: 610, vx: -120, battery: 18, beaconX: 1105, justCollected: true,
+        particles: [{ x: 662, y: 544, r: 6, life: 0.55 }, { x: 679, y: 538, r: 4, life: 0.32 }] });
+      ui.message = '';
+      addLog(run, 'Third fuel node collected · Cargo banks on return', 'discovery');
+    }
   }
 
   if (name === 'shop') {
-    run.credits = 420;
-    buyUpgrade(run, 'scanner');
+    stageContract(run, home, lead);
+    Object.assign(run, { credits: 520, alloys: 10, data: 12 });
     buyUpgrade(run, 'engine');
-    run.alloys = 10;
-    run.data = 12;
-    run.fuel = 54;
-    run.hull = 63;
-    warpAlong(run, 2);
-    // Return home to dock.
-    run.systemIndex = run.galaxy.homeIndex;
+    buyUpgrade(run, 'engine');
     api.enterSystem();
     ui.shopOpen = true;
-    run.beaconsFound = 1;
-    richLog(run);
-    addLog(run, 'ARK BEACON recovered on Orithe Deep c! (1/3)', 'beacon');
-    addLog(run, 'Sold survey cargo for 212 credits.', 'info');
+    ui.installedUpgrade = 'engine';
   }
 }
