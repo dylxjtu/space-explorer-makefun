@@ -4,11 +4,47 @@ A complete, original space-exploration game for the make.fun bounty
 "Make the best space exploration game"
 (`best-space-exploration-game-20261204-1200`). No network, seeded
 RNG (default seed 42, so screenshots and runs are reproducible).
-Round 1 scored 494,213 (rank 4,537/8,971); this revision is a
-visual and presentation upgrade for round 2 — gameplay, rules and
-tests are unchanged.
+Round 1 scored 494,213 (rank 4,537/8,971); the round-2 visual
+upgrade reached rank 433/11,434. This final presentation pass
+restages every screenshot at late-contract stakes for the final
+heat — gameplay, rules and tests are unchanged.
 
-## What changed in this revision
+## Final presentation pass
+
+The seeded `?shot=map|scan|rover|shop` fixtures stage a late contract:
+9/12 systems charted, 2/3 Ark beacons recovered, 18 cycles left.
+They are frozen and separate from live play. This pass does not change
+the survey rules, balance, or three painted backdrops.
+
+| View | Staged decision or payoff |
+| --- | --- |
+| `map` | 22 fuel on board; the cover compares the real cost of an affordable stop with an unaffordable direct jump to the final Ark signal. Enlarged planets, ship, contract counters, and the discovery log frame that choice. |
+| `scan` | 95% signal on the remaining Ark world: a planetary close-up, revealed node markers, floating data reward and an anomaly banner. The live game also shows scan results after the third pass. |
+| `rover` | Three of four fuel nodes collected with 18 seconds of battery remaining. The rover faces the lander; storm labels, headlight, brighter terrain rim and a tall Ark signal distinguish the return route from the remaining lead. |
+| `shop` | Ion Engine level II is marked **Just Installed**. The press-view panel shifts left to expose the painted ring station and docked ship, with 2/3 beacons visible above. |
+
+The dossier outline now leads each game module with its job in the
+exploration loop, with the existing contract limits stated at the top
+of the rule module. The HTML flight deck and survey status are labeled.
+
+**Final-pass verification (run after the pass, headless Chrome):**
+the four screenshots were regenerated from the staged `?shot=`
+scenes (1280×720 JPEG: `01-starmap.jpg` 143,877 B cover,
+`02-scan.jpg` 151,896 B, `03-rover.jpg` 115,523 B,
+`04-starbase.jpg` 173,095 B; all ≤ 256 KiB, zero console
+errors) and reviewed at judge size (cover at 768 px, the rest
+at ~256 px): the cover's route dilemma, beacon progress and
+log read at a glance, and each small cell has one obvious
+subject. Logic tests **57 passed, 0 failed**; browser E2E
+**17 passed, 0 failed** (title → warp → event → thrust/drift
+→ scan → rover → upgrade → win → restart, zero console
+errors, zero external requests). Dossier dry run:
+`dossier.json` 900,562 B (≤ 1.5 MiB), text 117,489 B
+(≤ 163,840 B), two runs byte-identical; `vendor/makefun-game.ts`
+unchanged; no network references in `game/`. The figures
+below describe the prior revision.
+
+## Prior revision
 
 - **Painted backdrop art** (`game/assets/*.jpg`, loaded with a
   procedural fallback so the game never depends on it):
